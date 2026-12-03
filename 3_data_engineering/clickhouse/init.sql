@@ -23,6 +23,7 @@
 -- NOTICE the schema differences from PostgreSQL:
 --   - client_fname is renamed to customer_name (applied by the transformer)
 --   - is_bulk_order is a new computed field (applied by the transformer)
+--   - item_category is a new computed field (applied by the transformer)
 --   - processed_at is the time the transformer wrote this record
 --   - received_at is the original time the order entered PostgreSQL
 --   - operation records what type of database change triggered this event
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS orders
     order_id        String,
     customer_name   String,
     item            String,
+    item_category   LowCardinality(String),
     order_quantity  Int32,
     is_bulk_order   UInt8,
     received_at     DateTime,
@@ -42,3 +44,6 @@ CREATE TABLE IF NOT EXISTS orders
 )
 ENGINE = ReplacingMergeTree(processed_at)
 ORDER BY order_id;
+
+ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS item_category LowCardinality(String) AFTER item;

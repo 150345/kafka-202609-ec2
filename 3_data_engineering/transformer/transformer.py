@@ -46,10 +46,11 @@
 # TRANSFORMATIONS APPLIED (see transform_order()):
 #   1. Field rename    : client_fname  → customer_name
 #   2. Computed field  : is_bulk_order (True if order_quantity > 5)
-#   3. Timestamp       : received_at converted from Lagos local time to Nairobi
-#   4. Audit field     : processed_at added (Nairobi time this service ran)
-#   5. Audit field     : operation added (INSERT, UPDATE, SNAPSHOT, DELETE)
-#   6. Filter          : DELETE events are logged but not written to ClickHouse
+#   3. Computed field  : item_category derived from item
+#   4. Timestamp       : received_at converted from Lagos local time to Nairobi
+#   5. Audit field     : processed_at added (Nairobi time this service ran)
+#   6. Audit field     : operation added (INSERT, UPDATE, SNAPSHOT, DELETE)
+#   7. Filter          : DELETE events are logged but not written to ClickHouse
 # -----------------------------------------------------------------------------
 
 import os
@@ -97,6 +98,20 @@ OPERATION_MAP = {
     'c': 'INSERT',
     'u': 'UPDATE',
     'd': 'DELETE'
+}
+
+ITEM_CATEGORY_MAP = {
+    'managu': 'Vegetable-Based Dishes',
+    'sukuma wiki': 'Vegetable-Based Dishes',
+    'spinach': 'Vegetable-Based Dishes',
+    'mahindi': 'Vegetable-Based Dishes',
+    'nyanya': 'Vegetable-Based Dishes',
+    'matoke': 'Vegetable-Based Dishes',
+    'egusi soup': 'Vegetable-Based Dishes',
+    'nyama choma': 'Meat-Based Dishes',
+    'mutura': 'Meat-Based Dishes',
+    'matumbo': 'Meat-Based Dishes',
+    'omena': 'Fish-Based Dishes'
 }
 
 # -----------------------------------------------------------------------------
@@ -206,7 +221,18 @@ def transform_order(payload: dict) -> dict | None:
     is_bulk_order  = 1 if order_quantity > 5 else 0
 
     # -------------------------------------------------------------------------
-    # TRANSFORMATION 4: Audit fields.
+    # TRANSFORMATION 4: Computed field — item_category.
+    # -------------------------------------------------------------------------
+    # Normalize case and surrounding whitespace so category assignment is
+    # stable even when the source item has inconsistent formatting.
+    item = row.get('item', '')
+    item_category = ITEM_CATEGORY_MAP.get(
+        item.strip().casefold(),
+        'Other Dishes'
+    )
+
+    # -------------------------------------------------------------------------
+    # TRANSFORMATION 5: Audit fields.
     # -------------------------------------------------------------------------
     # processed_at records the exact Nairobi wall-clock time at which this
     # transformer processed the event. Both received_at and processed_at are
@@ -217,7 +243,8 @@ def transform_order(payload: dict) -> dict | None:
     return {
         'order_id':       row.get('order_id', ''),
         'customer_name':  customer_name,
-        'item':           row.get('item', ''),
+        'item':           item,
+        'item_category':  item_category,
         'order_quantity': order_quantity,
         'is_bulk_order':  is_bulk_order,
         'received_at':    received_at,
@@ -266,6 +293,7 @@ def write_to_clickhouse(client, record: dict):
             record['order_id'],
             record['customer_name'],
             record['item'],
+            record['item_category'],
             record['order_quantity'],
             record['is_bulk_order'],
             record['received_at'],
@@ -276,6 +304,7 @@ def write_to_clickhouse(client, record: dict):
             'order_id',
             'customer_name',
             'item',
+            'item_category',
             'order_quantity',
             'is_bulk_order',
             'received_at',
@@ -375,6 +404,7 @@ try:
                 f"   Order ID      : {record['order_id']}\n"
                 f"   Customer      : {record['customer_name']}\n"
                 f"   Item          : {record['order_quantity']} x {record['item']}\n"
+                f"   Item category : {record['item_category']}\n"
                 f"   Bulk order    : {'Yes' if record['is_bulk_order'] else 'No'}\n"
                 f"   Operation     : {record['operation']}\n"
                 f"   Received at   : {record['received_at'].strftime('%Y-%m-%d %H:%M:%S %Z')}\n"
