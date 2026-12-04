@@ -201,7 +201,7 @@ confirm_connection(pg_conn, "pg_conn (PostgreSQL)")
 ch_test <- dbGetQuery(ch_conn, "SELECT COUNT(*) AS total_orders FROM orders")
 cat(sprintf(
   "ClickHouse orders table contains %s rows.\n",
-  format(as.numeric(ch_test$total_orders), big.mark = ",")
+  format(as.numeric(as.character(ch_test$total_orders)), big.mark = ",")
 ))
 
 if (ch_test$total_orders < 100000) {
@@ -216,7 +216,7 @@ pg_test <- dbGetQuery(pg_conn, "SELECT COUNT(*) AS total_orders FROM orders")
 
 cat(sprintf(
   "PostgreSQL orders table contains %s rows.\n",
-  format(as.numeric(pg_test$total_orders), big.mark = ",")
+  format(as.numeric(as.character(pg_test$total_orders)), big.mark = ",")
 ))
 
 ## STEP 7: Inspect the schemas of both tables ----
@@ -248,7 +248,7 @@ print(pg_preview)
 cat("\n--- ClickHouse: last 5 rows ---\n")
 ch_preview <- dbGetQuery(ch_conn, "
   SELECT order_id, customer_name, item, order_quantity,
-         is_bulk_order, received_at, processed_at, operation
+         item_category, is_bulk_order, received_at, processed_at, operation
   FROM orders
   ORDER BY processed_at DESC
   LIMIT 5
